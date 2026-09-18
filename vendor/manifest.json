@@ -1,0 +1,36 @@
+{
+  "repository": "https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git",
+  "ref": "v6.12",
+  "files": [
+    {
+      "name": "defxx.c",
+      "upstream_path": "drivers/net/fddi/defxx.c",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/drivers/net/fddi/defxx.c",
+      "sha256": "3b6cf35c68a806b2f373b19719430627c31a2e7eb5b25d20e22abd2afd6db4ee"
+    },
+    {
+      "name": "defxx.h",
+      "upstream_path": "drivers/net/fddi/defxx.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/drivers/net/fddi/defxx.h",
+      "sha256": "be2e9d1f48303139ae8ef38bb5e09d3755481117372166dede27fbaa15c1fd34"
+    },
+    {
+      "name": "fddi.c",
+      "upstream_path": "net/802/fddi.c",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/net/802/fddi.c",
+      "sha256": "7244fde3b192427116a0b562ba9e740d2dbc8cf0f9b30403d5c0a1d966eb7d65"
+    },
+    {
+      "name": "fddidevice.h",
+      "upstream_path": "include/linux/fddidevice.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/include/linux/fddidevice.h",
+      "sha256": "c78786263ccde8947c880f13ce64e1b2f61805ddc7b82c92050e5c777ec8ed11"
+    },
+    {
+      "name": "COPYING",
+      "upstream_path": "LICENSES/preferred/GPL-2.0",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/LICENSES/preferred/GPL-2.0",
+      "sha256": "f6b78c087c3ebdf0f3c13415070dd480a3f35d8fc76f3d02180a407c1c812f79"
+    }
+  ]
+}

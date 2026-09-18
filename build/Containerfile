@@ -1,0 +1,16 @@
+# Build checks only. No hardware access, module loading or privileged container.
+ARG EL_VERSION=9
+FROM quay.io/centos/centos:stream${EL_VERSION}
+RUN dnf -y install gcc make kernel-devel elfutils-libelf-devel openssl-devel \
+        python3 kmod diffutils findutils && dnf clean all
+WORKDIR /work
+COPY . /work
+RUN make test && \
+    kdir=$(find /usr/src/kernels -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1) && \
+    test -n "$kdir" && make KDIR="$kdir" W=1 && \
+    mkdir -p /results && \
+    cp defpa_external.ko Module.symvers /results/ && \
+    modinfo ./defpa_external.ko > /results/modinfo.txt && \
+    cp "$kdir/.config" /results/kernel.config && \
+    rpm -q kernel-devel gcc > /results/packages.txt && \
+    ! grep -Eq 'alloc_fddidev|fddi_type_trans' Module.symvers

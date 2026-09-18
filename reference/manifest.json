@@ -1,0 +1,41 @@
+{
+  "purpose": "Read-only upstream protocol audit; not exact RHEL source",
+  "files": [
+    {
+      "name": "v5.14-net-ipv4-arp.c",
+      "ref": "v5.14",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/v5.14/net/ipv4/arp.c",
+      "sha256": "a4d2b708e63e52e8ec255175b2e20ac7c70294b14c8815abe61eca08bbc5c32f"
+    },
+    {
+      "name": "v5.14-net-ipv6-addrconf.c",
+      "ref": "v5.14",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/v5.14/net/ipv6/addrconf.c",
+      "sha256": "aeb6ed11e9e8746c7a7d9d9698dc493f63a3b74679c647b1b52f7c5062fdbf73"
+    },
+    {
+      "name": "v5.14-net-ipv6-ndisc.c",
+      "ref": "v5.14",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/v5.14/net/ipv6/ndisc.c",
+      "sha256": "a3c2b102f8b5784d34780083f9f2b7100c425b1ad814964d5818323e151270c6"
+    },
+    {
+      "name": "v6.12-net-ipv4-arp.c",
+      "ref": "v6.12",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/net/ipv4/arp.c",
+      "sha256": "dcff0b410298b7fc994e2793e36dcd581205122ec8ada795d2aebe2a0221553c"
+    },
+    {
+      "name": "v6.12-net-ipv6-addrconf.c",
+      "ref": "v6.12",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/net/ipv6/addrconf.c",
+      "sha256": "b9ac35d862baf66b37eb3d9273048f4466ec2e03e2f1a02ad8f11695d3f5e2c8"
+    },
+    {
+      "name": "v6.12-net-ipv6-ndisc.c",
+      "ref": "v6.12",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/net/ipv6/ndisc.c",
+      "sha256": "b51b20be10ff1355fe6837450cff4d347e9b0bd08e05fca678761f1a92506d74"
+    }
+  ]
+}
