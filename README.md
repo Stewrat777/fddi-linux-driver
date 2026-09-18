@@ -8,6 +8,10 @@ PCI ID **1011:000f** on **x86-64 RHEL 9 and 10**. Module name:
 or supported RHEL driver. GBR equipment is explicitly outside the test scope.**
 See [VALIDATION.md](VALIDATION.md) for completed checks and open gates.
 
+**Current lab plan: two Linux hosts, one DEFPA card per host**, with a separate
+Ethernet management connection. Start with [the Linux handoff](docs/LINUX_HANDOFF.md).
+The original single-host namespace harness is retained as an alternative only.
+
 ## Design
 
 Linux v6.12 `defxx.c` and `defxx.h` provide the hardware implementation.
@@ -109,7 +113,26 @@ enforcement or enrolls keys for you.
 are disabled. Validate direct builds and hardware behavior before installing it
 through DKMS. A released RPM/kABI compatibility promise is not provided yet.
 
-## Two-card smoke test
+## Current two-host test setup
+
+Each host has one PCI slot and one DEFPA card. Connect the cards directly by
+fiber; keep Ethernet for management, SSH, source transfer and logs. Use a
+dedicated FDDI test subnet that does not overlap either host's other networks.
+Bind test traffic to the FDDI interface/address and verify route selection and
+receive counters/captures. Disconnecting the lab fiber should stop FDDI test
+traffic while Ethernet management remains available.
+
+Start with matching RHEL 9 kernel versions on both hosts to reduce variables.
+Build for each host's exact kernel release if they differ. Codex can run on
+host A; host B can be operated manually or through explicitly configured SSH.
+Do not assume host B access exists. Both hosts and both cards must be isolated
+from GBR equipment. See [LINUX_HANDOFF.md](docs/LINUX_HANDOFF.md) for next steps.
+
+`tools/lab-smoke.py` currently requires two interfaces in the **same** host.
+Do not run it for this two-host topology. A one-interface-per-host test mode
+or a reviewed manual test procedure remains to be implemented on Linux.
+
+## Alternative: two cards in one host
 
 Use separate network namespaces so IP traffic must cross the fiber instead
 of being locally delivered within one host. Follow the card's A/B and TX/RX
@@ -148,7 +171,8 @@ not indiscriminately delete namespaces belonging to other work.
 
 ## Qualification after smoke testing
 
-1. Confirm two devices bind and kernel logs have no warnings or DMA faults.
+1. Confirm both devices bind (one per host in the current lab) and kernel logs
+   have no warnings or DMA faults.
 2. Verify ARP resolution and captures/counters on both physical interfaces.
 3. Verify small and maximum-MTU IPv4 packets; separately qualify IPv6.
 4. Run sustained TCP and UDP traffic both directions; inspect corruption,

@@ -30,8 +30,10 @@ no physical interface or namespace was changed by them.
 2. Compile against its exact matching `kernel-devel` with warnings enabled.
 3. Inspect `modinfo`, undefined symbols and any build diagnostics; resolve
    API differences before loading. Compare the target RHEL ARP source.
-4. Sign if required, then load only on the dedicated two-card test host.
-5. Run read-only preflight, then the isolated smoke test and qualification
-   sequence in README.md. GBR equipment is excluded from every step.
+4. Sign if required, then load only on the dedicated lab hosts. The revised
+   setup is two Linux hosts, one DEFPA card each, with Ethernet management.
+5. Implement/review the two-host test procedure before running it; the existing
+   harness expects two cards in one host. Follow docs/LINUX_HANDOFF.md and the
+   qualification sequence in README.md. GBR equipment is excluded from every step.
 
 No installable, tested RHEL binary is being delivered at this stage.
