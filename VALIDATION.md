@@ -814,3 +814,221 @@ requester ownership, failure unwind and teardown must be considered together;
 a DEFPA-only DMA-buffer change does not establish a fix. Future kernel
 experiments require separate approval and must preserve the distribution
 kernel for recovery. Correctable PCIe AER errors remain independently open.
+
+## UDP fragmentation test preparation: 2026-10-23
+
+The user requested building a fragmentation test after describing IPv4 UDP
+port 18001, IHL 5, TTL 30, literal ToS byte 4 and DF clear. The ToS description
+as maximum throughput is inconsistent with the original whole-byte encoding;
+the test preserves the stated byte without claiming that interpretation.
+ALHP/protocol 61 and IHL 10 remain separate, unimplemented test cases.
+
+Added --fragmentation as a mutually exclusive harness mode, with no iperf3
+requirement and no driver/kernel changes. Existing native-card identity,
+DOWN/unaddressed, management separation and namespace cleanup checks apply.
+The mode requires existing MTU 4470 and includes full-MTU baseline pings.
+It sends five synthetic UDP payloads at each of 4442, 4443, 8192, 32768 and
+65507 bytes, sequentially in both directions (50 data messages). Both source
+and destination ports are 18001; the real application's source-port rule and
+precise sub-64-KB size limit remain unconfirmed.
+
+Python UDP sockets explicitly select IP_PMTUDISC_DONT (Linux UAPI option
+IP_MTU_DISCOVER=10, value=0), bind the private test addresses and devices, and
+read back socket settings. No manually constructed IP fragments or global
+socket/sysctl changes. Each received message is checked byte-for-byte against
+a nonce/sequence-dependent pattern, with SHA-256/length/sequence in a small
+acknowledgement checked by the sender. There are no retries, only one message
+outstanding and a 50 ms pause after each acknowledgement. Socket and process
+deadlines bound failures. Owned sender and receiver children are reaped before
+namespace deletion, including Python-handled interruption/failure paths.
+
+Each phase saves commands, worker reports/logs, FDDI/AER and namespace IPv4
+SNMP snapshots/deltas in ignored build-results/fragmentation-*. Passing requires
+complete integrity reports and kernel fragment/reassembly evidence for the
+large messages, zero FragFails/ReasmFails, and no fragmentation for the
+4442-byte control. Missing counter evidence fails. Original transfer errors
+survive a secondary counter-collection failure. This provides kernel evidence,
+not a wire capture or production application compatibility claim.
+
+Verification on Rocky kernel 6.12.0-211.16.1.el10_2.0.1.x86_64, Python 3.12.14:
+
+- make test: PASS, 56 Python tests and both ARP/TX C fixtures. Fifteen new tests
+  cover entire-payload corruption, truncation, wrong peer/token, duplicates,
+  timeout/ack failure, explicit socket settings, namespace-only commands,
+  per-phase counters, lack of fragment evidence, process ownership on timeout/
+  interrupt, failure records, CLI exclusivity, read-only preflight and mocked
+  namespace recovery after a callback failure.
+- python3 -m py_compile on both new helpers and lab-smoke.py: PASS.
+- Actual UDP loopback-only self-check: all 50 messages across all sizes and
+  both directions passed byte/hash/ack checks using 127.0.0.1 and 127.0.0.2,
+  device lo and port 18001. Socket options read back PMTU discovery 0, TTL 30,
+  ToS 4. No interface MTU or network configuration was changed. Loopback's MTU
+  does not establish FDDI fragmentation or physical traffic success.
+- Vendor integrity: all five pinned v6.12 files pass make test verification.
+- git diff --check: PASS. No module rebuild was needed for Python-only changes.
+
+Read-only host checks now show the same kernel but no intel_iommu=sm_off boot
+argument, no loaded defpa_external/defxx module and no fddi0/fddi1 interfaces.
+Both 1011:000f PCI endpoints still enumerate. The concrete --fragmentation
+preflight therefore fails safely on missing fddi0 sysfs, before any mutation.
+The previous successful diagnostic boot/module state must not be assumed.
+No hardware fragmentation traffic, namespaces, module load/unload, boot/Secure
+Boot changes or network reconfiguration was performed. Restore an explicitly
+approved test setup before proposing fiber execution. Scalable-mode DMA,
+identity-domain protection caveat, PCIe AER, electrical and offline RHEL gates
+remain unresolved. These changes are uncommitted and have not been pushed.
+
+
+Fragmentation hardware-run readiness follow-up (2026-10-23): the user approved
+restoring the temporary sm_off boot, signed-module loading and the bounded
+namespace fragmentation test. /proc/cmdline confirms intel_iommu=sm_off on the
+same exact kernel; Secure Boot remains enabled, the lab certificate is enrolled
+and the signed module hash matches the prior record. Both lab groups still
+report identity, not translated DMA confinement. The user ran insmod in their
+terminal; defpa_external 0.1.1 is loaded and both endpoints bind/register as
+fddi0/fddi1. Both are DOWN/unaddressed and unmanaged, with no named namespaces.
+The management Ethernet/default route remain present. The reviewed insertion
+log has the expected out-of-tree notice but no new DMA fault or driver crash.
+Read-only --fragmentation preflight passes, including both MTUs at 4470.
+Pre-test interface/AER snapshots are retained outside the checkout. Hardware
+fragmentation execution still awaits the user's interactive sudo launch;
+no network configuration or additional traffic was performed by the agent.
+
+
+## Initial physical UDP fragmentation/integrity test: PASS (2026-10-23)
+
+The user completed the approved --fragmentation namespace test. The agent
+reviewed build-results/fragmentation-test.log and all ten phase snapshots,
+commands and twenty worker reports in ignored
+build-results/fragmentation-c2ff27e52b1a. The console SHA-256 is
+b9dd142fb99b27d8105d6bf9bdfc4b285eae4f2b65f64f744502e326bebf5406.
+A result-file hash manifest and pre/post evidence stay outside commits.
+
+All 50 data messages passed exact received-byte checking and sender receipt
+verification, with no application retries. The agent independently regenerated
+each payload from the saved command's nonce, size and sequence and recomputed
+all report digests; sender/receiver records match. Every socket report reads
+PMTU discovery 0, TTL 30 and literal ToS byte 4. Both source and destination
+ports were 18001; no ALHP or production application message format was used.
+
+The following measured deltas hold separately for each direction (five data
+messages per size/direction):
+
+| UDP payload bytes | Sender FragOKs / FragCreates | Receiver ReasmOKs / ReasmReqds |
+| --- | --- | --- |
+| 4442 | 0 / 0 | 0 / 0 |
+| 4443 | 5 / 10 | 5 / 10 |
+| 8192 | 5 / 10 | 5 / 10 |
+| 32768 | 5 / 40 | 5 / 40 |
+| 65507 | 5 / 75 | 5 / 75 |
+
+All FragFails/ReasmFails deltas were zero. In total, 40 fragmented datagrams
+were reassembled from 270 IP fragments, plus ten unfragmented controls.
+The largest UDP payload corresponds to 65535 bytes including UDP/IPv4 headers
+and required 15 fragments per message. This is kernel counter evidence and
+complete application payload verification, not a decoded wire capture.
+All six preceding ping groups passed, five replies each at 84/1500/4470 IPv4
+bytes in both directions (30/30).
+
+Each phase's FDDI RX/TX error/drop deltas were zero. Across UDP phases each
+card added 165 RX packets/583170 bytes and 165 TX packets/587130 bytes.
+Whole-invocation counters differ: fddi0 TX drops rose from zero at the saved
+pre-test baseline to one before the first UDP snapshot, remaining one through
+completion. This occurred during baseline setup/pings; startup/convergence
+is possible but unproven. Do not report the entire invocation as zero-drop.
+Both cards ended with 197 RX and 197 completed TX packets and no RX/TX errors.
+
+All available PCIe AER counters along both lab paths showed zero per-phase
+and whole-invocation deltas against the independently saved pre-test baseline.
+The reviewed boot journal has no new RxErr/BadTLP event, DMA fault, adapter
+failure, WARN/Oops/BUG associated with the run. This clean bounded low-rate
+run does not resolve prior higher-rate correctable PCIe errors.
+
+Recovery is independently verified: no named namespaces or Python test
+workers remain, both interfaces are DOWN/unaddressed and read-only preflight
+passes. Ethernet management address/default route remain intact. No extra
+hardware test, module operation or boot/network setting change was performed
+during verification. The module remains loaded. Conditions: exact Rocky kernel
+6.12.0-211.16.1.el10_2.0.1.x86_64, signed module 0.1.1, Secure Boot enabled,
+temporary intel_iommu=sm_off and identity groups. Scalable-mode DMA, translated
+DMA protection, sustained fragmented load, deliberate fragment loss, ALHP,
+actual application compatibility and final offline RHEL remain unqualified.
+Documentation records this result; no commit or push was performed.
+
+## Read-only investigation of the first TX discard: 2026-10-23
+
+Traced all active xmt_discards writers, the registered replacement TX callback,
+open/interrupt/flush handling and the saved fragmentation baseline/logs.
+docs/TX_DROP_INVESTIGATION.md records the evidence and diagnostic proposal.
+The one discard predates UDP and final close. Zero tx_errors disfavors an
+invalid-length drop, and full-ring BUSY does not directly increment the drop
+counter. First-ARP transmission while the ring is not LINK_AVAIL is the
+leading hypothesis, supported by a 1016.813 ms first echo response followed
+by sub-millisecond small responses. The original echo request did receive a
+reply. A startup descriptor flush or preparation/DMA failure cannot be
+excluded; there is no per-reason record or packet capture from that moment.
+No repeat test, module build/load/unload, tracing configuration or network
+change was performed. No commit/push. Existing interfaces remain DOWN and
+unaddressed with the same cumulative drop count.
+
+
+## Promiscuous packet-recording preparation: 2026-10-23
+
+The user asked about a listen/record mode to extract MAC/IP addressing from
+FDDI traffic. Source inspection confirms the existing driver registers
+ndo_set_rx_mode=dfx_ctl_set_multicast_list, which enables LLC individual/group
+promiscuous reception on IFF_PROMISC. No kernel/module changes are needed for
+this prepared tooling. The driver is not a raw PHY/token/SMT analyzer and
+continues normal FDDI participation when UP; no zero-transmit promise is made.
+
+Added tools/lab-capture.py: one explicitly selected unused native lab card,
+read-only preflight default, --execute --isolated-lab required for capture.
+It reuses existing device/driver/address/route/master/DOWN safeguards, moves
+only that card to a private namespace, disables IPv6 before UP, assigns no IP
+and sends no probe/application traffic. Bounded tcpdump promiscuous capture
+has no BPF filter, 5–60 seconds (default 30), at most 10000 records with 4608
+snapshot bytes. Parent-owned stdout preserves native FDDI PCAP; numeric verbose
+text decoding extracts host-visible MAC/IP addresses, protocols, ports and
+fragment information. Before/after FDDI/AER counters and tcpdump drop logs are
+retained. Child ownership/flush/reap precede namespace cleanup and final
+DOWN/unaddressed validation. No Ethernet/production interface support or
+unbounded background capture was added. Raw result directory mode is 0700.
+
+make test passes 65 Python tests plus both C fixtures. Nine new tests cover
+read-only/no-lab-ack safeguards, bounded unfiltered commands, time-limit SIGINT,
+error/interrupt child reaping, namespace recovery/no probes/no addresses,
+uncreated-namespace protection, error preservation, native PCAP validation and
+actual tcpdump offline decoding. Synthetic FDDI fixtures decode canonical MACs,
+IPv4 source 224.0.0.1, multicast destination 239.1.18.52, UDP port 18001,
+protocol 61, 40-byte IPv4 headers/options and non-initial fragments. No live
+packet socket was opened for these tests. This does not establish actual
+promiscuous receive coverage or availability of every frame on hardware.
+
+Real-host read-only capture preflight passes on fddi0; tcpdump is installed.
+Both interfaces remain DOWN/unaddressed on the same sm_off boot. No live
+capture, interface move/UP, multicast-group join, test traffic, module load/
+unload, boot change, commit or push was performed. Execution requires explicit
+approval for its namespace/interface changes. All GBR/production equipment
+remains off-limits; references to other rings have not changed that scope.
+See docs/PACKET_CAPTURE.md for operational limits and the future procedure.
+
+
+## Fragmentation/capture commit checkpoint: 2026-10-23
+
+The user requested committing/pushing the current work and deferred live
+capture testing until an offline installation is available. Fresh make test
+passed all 65 Python tests and both portable/mock C fixtures; all five vendor
+hashes passed. Python byte-compilation of the changed/new executable tools and
+git diff --check passed. No driver source changed in this checkpoint, so no
+module rebuild, signing, loading or extra hardware testing was performed.
+
+The capture guide now records offline runtime prerequisites and the need to
+transfer the complete source tree, stage target-distribution RPM dependencies,
+and build/sign/qualify against the exact target kernel. tcpdump/libpcap on the
+lab host are 4.99.4-10.el10.x86_64 and 1.10.4-7.el10.x86_64 respectively.
+Offline operation does not establish qualification or extend network scope.
+The fragmentation hardware pass and first-TX-discard investigation remain
+recorded separately from synthetic/offline capture tests. Live promiscuous
+capture, actual application traffic, scalable-mode repair and final offline
+RHEL compatibility remain unvalidated. Raw logs, packet data, generated
+binaries and private signing material are excluded from the commits.

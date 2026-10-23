@@ -57,6 +57,20 @@ passed. See VALIDATION.md for measurements and the unresolved PCIe caveat. IPv6,
 sustained traffic qualification,
 recovery, repeated teardown and offline RHEL qualification remain open. No permanent workaround is installed.
 
+The initial bounded UDP fragmentation/integrity test passed on 2026-10-23:
+50/50 messages through 65507 payload bytes, with verified kernel fragment/
+reassembly counters in both directions. No FDDI errors/drops occurred during
+UDP and no new PCIe errors occurred across the invocation; fddi0 had one TX
+drop before UDP, during baseline checks. Cleanup passed. See
+FRAGMENTATION_TEST.md and VALIDATION.md. Inspect the current boot/module state
+before another run; sm_off remains a temporary diagnostic boot setting.
+
+The no-probe lab packet recorder is prepared as tools/lab-capture.py. Read
+PACKET_CAPTURE.md for its limits: promiscuous LLC/data reception, private
+namespace with no assigned IP, bounded PCAP/text output, active FDDI station
+behaviour, and no approval to capture GBR/production rings. Offline synthetic
+FDDI decoding passed; no physical capture has run.
+
 ## Next steps
 
 1. Read AGENTS.md, README.md, VALIDATION.md and docs/SOURCE_AUDIT.md. Inspect

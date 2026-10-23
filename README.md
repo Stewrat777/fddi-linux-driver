@@ -11,6 +11,8 @@ direction with zero retransmissions, but the second adapter's PCIe receiver
 error counter increased by 15; hardware link investigation remains open.
 Initial UDP checks at 10/50/90 Mbps in both directions had zero reported loss;
 6 more correctable PCIe events occurred in the 90 Mbps phases.
+A bounded UDP fragmentation/integrity check passed all 50 messages through
+65507 payload bytes in both directions, with no new PCIe errors in that run.
 The successful tests required a temporary `intel_iommu=sm_off` boot and correct
 A-to-B/B-to-A duplex cabling. The default scalable-mode DMA failure remains
 unresolved; see [the diagnostic record](docs/IOMMU_DIAGNOSTIC.md). There is no
@@ -258,6 +260,30 @@ before/after FDDI and upstream PCIe AER snapshots. Nonzero UDP loss remains a
 reported measurement even if iperf exits successfully; completion does not
 mean zero loss. Interpret receiver-reported metrics, not sender estimates.
 The prior PCIe correctable errors remain a separate hardware-path issue.
+
+## UDP fragmentation and payload integrity
+
+The `--fragmentation` mode uses UDP port 18001 and five messages per
+size/direction at 4442, 4443, 8192, 32768 and 65507 payload bytes. It explicitly
+permits automatic IPv4 fragmentation and verifies complete received bytes,
+acknowledgement hashes, and kernel fragment/reassembly counters. It uses the
+same isolated namespace safeguards and requires both existing MTUs to be
+4470. The initial hardware run passed all 50 messages, including kernel
+fragment/reassembly evidence; one TX drop preceded the UDP phases during
+baseline checks, and no new PCIe errors were recorded. See
+[the profile, evidence and approved-run procedure](docs/FRAGMENTATION_TEST.md).
+Read-only preflight: `python3 tools/lab-smoke.py fddi0 fddi1 --fragmentation`.
+
+## Packet recording without application probes
+
+`tools/lab-capture.py` prepares a bounded promiscuous recording on one unused
+lab FDDI card, saving PCAP and readable MAC/IP/protocol/port decoding. Default
+is read-only preflight. Execution uses a private namespace with no assigned IP
+addresses and sends no application probes, but the UP adapter still actively
+participates in FDDI; it is not a guaranteed zero-transmit tap. The existing
+driver supports promiscuous LLC reception; no driver change is made. See
+[scope, limits and approved procedure](docs/PACKET_CAPTURE.md). Live capture
+is not yet validated; GBR/production rings remain off-limits.
 
 ## Qualification after smoke testing
 
