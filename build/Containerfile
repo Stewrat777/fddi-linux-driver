@@ -2,7 +2,7 @@
 ARG EL_VERSION=9
 FROM quay.io/centos/centos:stream${EL_VERSION}
 RUN dnf -y install gcc make kernel-devel elfutils-libelf-devel openssl-devel \
-        python3 kmod diffutils findutils && dnf clean all
+        python3 git kmod diffutils findutils && dnf clean all
 WORKDIR /work
 COPY . /work
 RUN make test && \

@@ -5,9 +5,9 @@
 
 static int defpa_register_netdev(struct net_device *dev);
 
-/* Keep the hardware implementation byte-for-byte traceable to upstream. */
+/* Build from a verified vendor baseline plus the explicit safety patch. */
 #define register_netdev defpa_register_netdev
-#include "../vendor/defxx.c"
+#include "../.defpa-build/defxx.c"
 #undef register_netdev
 
 /* With CONFIG_FDDI disabled, arp_create() writes hardware type 774 rather
@@ -15,7 +15,7 @@ static int defpa_register_netdev(struct net_device *dev);
  * this known outgoing form, after the kernel has finished constructing ARP.
  * A header_ops.create hook is too early: arp_create fills ARP after it runs.
  */
-static netdev_tx_t defpa_start_xmit(struct sk_buff *skb, struct net_device *dev)
+static int defpa_prepare_arp(struct sk_buff *skb)
 {
 	if (!IS_ENABLED(CONFIG_FDDI) && skb->protocol == htons(ETH_P_ARP)) {
 		unsigned char buffer[DEFPA_ARP_FRAME_LEN];
@@ -24,17 +24,15 @@ static netdev_tx_t defpa_start_xmit(struct sk_buff *skb, struct net_device *dev)
 		frame = skb_header_pointer(skb, 0, sizeof(buffer), buffer);
 		if (frame && defpa_arp_needs_fix(frame, sizeof(buffer))) {
 			if (skb_ensure_writable(skb, sizeof(buffer))) {
-				DFX_board_t *bp = netdev_priv(dev);
-
-				bp->xmt_discards++;
-				dev_kfree_skb_any(skb);
-				return NETDEV_TX_OK;
+				return -ENOMEM;
 			}
 			defpa_fix_arp(skb->data, sizeof(buffer));
 		}
 	}
-	return dfx_xmt_queue_pkt(skb, dev);
+	return 0;
 }
+
+#include "tx.h"
 
 /* Same operations as the pinned upstream table except the TX wrapper. */
 static const struct net_device_ops defpa_netdev_ops = {
@@ -52,4 +50,4 @@ static int defpa_register_netdev(struct net_device *dev)
 	return register_netdev(dev);
 }
 
-MODULE_VERSION("0.1.0");
+MODULE_VERSION("0.1.1");

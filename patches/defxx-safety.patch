@@ -1,0 +1,246 @@
+--- a/defxx.c
++++ b/defxx.c
+@@ -222,7 +222,7 @@
+ #include <asm/byteorder.h>
+ #include <asm/io.h>
+ 
+-#include "defxx.h"
++#include "../vendor/defxx.h"
+ 
+ /* Version information string should be updated prior to each new release!  */
+ #define DRV_NAME "defxx"
+@@ -563,6 +563,13 @@
+ 		}
+ 	}
+ 
++	/* PDQ descriptors carry 32-bit DMA addresses. */
++	if (dfx_bus_pci) {
++		err = dma_set_mask_and_coherent(bdev, DMA_BIT_MASK(32));
++		if (err)
++			goto err_out_disable;
++	}
++
+ 	SET_NETDEV_DEV(dev, bdev);
+ 
+ 	bp = netdev_priv(dev);
+@@ -637,7 +644,7 @@
+ 
+ 	if (dfx_driver_init(dev, print_name, bar_start[0]) != DFX_K_SUCCESS) {
+ 		err = -ENODEV;
+-		goto err_out_unmap;
++		goto err_out_kfree;
+ 	}
+ 
+ 	err = register_netdev(dev);
+@@ -648,6 +655,9 @@
+ 	return 0;
+ 
+ err_out_kfree:
++	dfx_bus_uninit(dev);
++	if (dfx_bus_pci)
++		pci_clear_master(to_pci_dev(bdev));
+ 	alloc_size = sizeof(PI_DESCR_BLOCK) +
+ 		     PI_CMD_REQ_K_SIZE_MAX + PI_CMD_RSP_K_SIZE_MAX +
+ #ifndef DYNAMIC_BUFFERS
+@@ -659,7 +669,6 @@
+ 		dma_free_coherent(bdev, alloc_size,
+ 				  bp->kmalloced, bp->kmalloced_dma);
+ 
+-err_out_unmap:
+ 	if (dfx_use_mmio)
+ 		iounmap(bp->base.mem);
+ 
+@@ -1088,7 +1097,11 @@
+ 
+ 	/* Place adapter in DMA_UNAVAILABLE state by resetting adapter */
+ 
+-	(void) dfx_hw_dma_uninit(bp, PI_PDATA_A_RESET_M_SKIP_ST);
++	if (dfx_hw_dma_uninit(bp, PI_PDATA_A_RESET_M_SKIP_ST) != DFX_K_SUCCESS) {
++		pr_err("%s: Initial adapter reset failed\n", print_name);
++		dfx_bus_uninit(dev);
++		return DFX_K_FAILURE;
++	}
+ 
+ 	/*  Read the factory MAC address from the adapter then save it */
+ 
+@@ -1405,8 +1418,15 @@
+ 	if (dfx_hw_dma_cmd_req(bp) != DFX_K_SUCCESS)
+ 		{
+ 		printk("%s: Start command failed\n", bp->dev->name);
+-		if (get_buffers)
++		if (get_buffers) {
++			/* The command may have reached the card before its timeout.
++			 * Block bus DMA before releasing the newly posted buffers.
++			 */
++			dfx_bus_uninit(bp->dev);
++			if (dev_is_pci(bp->bus_dev))
++				pci_clear_master(to_pci_dev(bp->bus_dev));
+ 			dfx_rcv_flush(bp);
++		}
+ 		return DFX_K_FAILURE;
+ 		}
+ 
+@@ -1454,12 +1474,23 @@
+ 
+ 	DBG_printk("In dfx_open...\n");
+ 
++	/* A shared IRQ may run immediately after registration. */
++	spin_lock_init(&bp->lock);
++	dfx_port_write_long(bp, PI_PDQ_K_REG_HOST_INT_ENB,
++			    PI_HOST_INT_K_DISABLE_ALL_INTS);
++	dfx_bus_uninit(dev);
++	if (dev_is_pci(bp->bus_dev))
++		pci_set_master(to_pci_dev(bp->bus_dev));
++
+ 	/* Register IRQ - support shared interrupts by passing device ptr */
+ 
+ 	ret = request_irq(dev->irq, dfx_interrupt, IRQF_SHARED, dev->name,
+ 			  dev);
+ 	if (ret) {
+ 		printk(KERN_ERR "%s: Requested IRQ %d is busy\n", dev->name, dev->irq);
++		dfx_bus_uninit(dev);
++		if (dev_is_pci(bp->bus_dev))
++			pci_clear_master(to_pci_dev(bp->bus_dev));
+ 		return ret;
+ 	}
+ 
+@@ -1488,7 +1519,7 @@
+ 	bp->ind_group_prom	= PI_FSTATE_K_BLOCK;
+ 	bp->group_prom		= PI_FSTATE_K_BLOCK;
+ 
+-	spin_lock_init(&bp->lock);
++	dfx_bus_init(dev);
+ 
+ 	/* Reset and initialize adapter */
+ 
+@@ -1497,6 +1528,11 @@
+ 	{
+ 		printk(KERN_ERR "%s: Adapter open failed!\n", dev->name);
+ 		free_irq(dev->irq, dev);
++		dfx_port_write_long(bp, PI_PDQ_K_REG_HOST_INT_ENB,
++				    PI_HOST_INT_K_DISABLE_ALL_INTS);
++		dfx_bus_uninit(dev);
++		if (dev_is_pci(bp->bus_dev))
++			pci_clear_master(to_pci_dev(bp->bus_dev));
+ 		return -EAGAIN;
+ 	}
+ 
+@@ -1544,13 +1580,26 @@
+ 
+ 	DBG_printk("In dfx_close...\n");
+ 
++	/* Stop and synchronize transmit before touching its ring. */
++	netif_tx_disable(dev);
++
+ 	/* Disable PDQ interrupts first */
+ 
+ 	dfx_port_write_long(bp, PI_PDQ_K_REG_HOST_INT_ENB, PI_HOST_INT_K_DISABLE_ALL_INTS);
+ 
+ 	/* Place adapter in DMA_UNAVAILABLE state by resetting adapter */
+ 
+-	(void) dfx_hw_dma_uninit(bp, PI_PDATA_A_RESET_M_SKIP_ST);
++	/* free_irq waits for any in-flight handler. It may have reenabled the
++	 * device, so disable both interrupt layers again after it returns.
++	 */
++	free_irq(dev->irq, dev);
++	dfx_port_write_long(bp, PI_PDQ_K_REG_HOST_INT_ENB,
++			    PI_HOST_INT_K_DISABLE_ALL_INTS);
++	dfx_bus_uninit(dev);
++	if (dfx_hw_dma_uninit(bp, PI_PDATA_A_RESET_M_SKIP_ST) != DFX_K_SUCCESS)
++		pr_err("%s: Reset timed out during close; PCI DMA disabled\n", dev->name);
++	if (dev_is_pci(bp->bus_dev))
++		pci_clear_master(to_pci_dev(bp->bus_dev));
+ 
+ 	/*
+ 	 * Flush any pending transmit buffers
+@@ -1586,14 +1635,7 @@
+ 
+ 	dfx_rcv_flush(bp);
+ 
+-	/* Clear device structure flags */
+-
+-	netif_stop_queue(dev);
+-
+-	/* Deregister (free) IRQ */
+-
+-	free_irq(dev->irq, dev);
+-
++	/* TX and IRQ were quiesced before releasing any buffers. */
+ 	return 0;
+ }
+ 
+@@ -3107,6 +3149,7 @@
+ 		/* Process any errors */
+ 		dma_addr_t dma_addr;
+ 		int entry;
++		int rx_in_place = 0;
+ 
+ 		entry = bp->rcv_xmt_reg.index.rcv_comp;
+ #ifdef DYNAMIC_BUFFERS
+@@ -3130,8 +3173,6 @@
+ 			}
+ 		else
+ 		{
+-			int rx_in_place = 0;
+-
+ 			/* The frame was received without errors - verify packet length */
+ 
+ 			pkt_len = (u32)((descr & PI_FMC_DESCR_M_LEN) >> PI_FMC_DESCR_V_LEN);
+@@ -3184,6 +3225,9 @@
+ 					{
+ 					printk("%s: Could not allocate receive buffer.  Dropping packet.\n", bp->dev->name);
+ 					bp->rcv_discards++;
++					dma_sync_single_for_device(bp->bus_dev, dma_addr,
++								   PI_RCV_DATA_K_SIZE_MAX,
++								   DMA_FROM_DEVICE);
+ 					break;
+ 					}
+ 				else {
+@@ -3205,15 +3249,23 @@
+ 					skb_put(skb, pkt_len);		/* pass up packet length, NOT including CRC */
+ 					skb->protocol = fddi_type_trans(skb, bp->dev);
+ 					bp->rcv_total_bytes += skb->len;
+-					netif_rx(skb);
+-
+-					/* Update the rcv counters */
++					/* Update counters before netif_rx takes ownership.
++					 * In-place RX may free p_buff immediately on a drop.
++					 */
+ 					bp->rcv_total_frames++;
+ 					if (*(p_buff + RCV_BUFF_K_DA) & 0x01)
+ 						bp->rcv_multicast_frames++;
++					netif_rx(skb);
+ 				}
+ 			}
+ 			}
++
++		/* Return reused streaming buffers to device ownership. A new
++		 * replacement buffer is already device-owned after dma_map_single.
++		 */
++		if (!rx_in_place)
++			dma_sync_single_for_device(bp->bus_dev, dma_addr,
++						   PI_RCV_DATA_K_SIZE_MAX, DMA_FROM_DEVICE);
+ 
+ 		/*
+ 		 * Advance the producer (for recycling) and advance the completion
+@@ -3703,6 +3755,11 @@
+ 
+ 	unregister_netdev(dev);
+ 
++	/* Also covers a probed device which was never brought UP. */
++	dfx_bus_uninit(dev);
++	if (dfx_bus_pci)
++		pci_clear_master(to_pci_dev(bdev));
++
+ 	alloc_size = sizeof(PI_DESCR_BLOCK) +
+ 		     PI_CMD_REQ_K_SIZE_MAX + PI_CMD_RSP_K_SIZE_MAX +
+ #ifndef DYNAMIC_BUFFERS
+@@ -3714,8 +3771,6 @@
+ 		dma_free_coherent(bdev, alloc_size,
+ 				  bp->kmalloced, bp->kmalloced_dma);
+ 
+-	dfx_bus_uninit(dev);
+-
+ 	dfx_get_bars(bp, bar_start, bar_len);
+ 	if (bar_start[2] != 0)
+ 		release_region(bar_start[2], bar_len[2]);

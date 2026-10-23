@@ -9,7 +9,7 @@ import zipfile
 root = Path(__file__).resolve().parents[1]
 subprocess.run([sys.executable, str(root / 'tools/verify_vendor.py')], check=True)
 output = root.parent / 'defpa-external-lab-source.zip'
-excluded_dirs = {'build-results', '__pycache__', '.git', '.tmp_versions'}
+excluded_dirs = {'build-results', '.defpa-build', '__pycache__', '.git', '.tmp_versions'}
 excluded_suffixes = {'.o', '.ko', '.mod', '.cmd', '.d', '.pyc', '.exe', '.obj'}
 with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
     for path in sorted(root.rglob('*')):
