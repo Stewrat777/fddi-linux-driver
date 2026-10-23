@@ -161,8 +161,8 @@ def smoke(names, count, sizes=(56, 1472), exercise=None):
     finally:
         for ns in reversed(created):
             try:
-                # No background processes are launched. Deleting the namespace
-                # returns physical devices to the initial namespace automatically.
+                # Exercise callbacks reap their owned children before returning.
+                # Deletion returns physical devices to the initial namespace.
                 run('ip', 'netns', 'delete', ns)
             except (OSError, subprocess.CalledProcessError) as exc:
                 cleanup_errors.append(f'{ns}: {getattr(exc, "stderr", None) or exc}')
@@ -192,6 +192,8 @@ def main():
                         help='also run bounded iperf3 TCP tests in both directions')
     traffic.add_argument('--udp', action='store_true',
                          help='also test UDP at 10, 50 and 90 Mbps, each direction')
+    traffic.add_argument('--fragmentation', action='store_true',
+                         help='verify bounded UDP fragmentation/reassembly and payload integrity')
     parser.add_argument('--seconds', type=int, default=30, choices=range(5, 61),
                         metavar='5..60', help='duration per direction/rate (default 30)')
     parser.add_argument('--full-mtu', action='store_true',
@@ -201,7 +203,7 @@ def main():
     if args.execute and not args.isolated_lab:
         parser.error('--execute requires --isolated-lab; GBR equipment is off-limits')
     identities = validate_pair(args.interfaces)
-    sizes = probe_sizes(args.interfaces, args.full_mtu)
+    sizes = probe_sizes(args.interfaces, args.full_mtu or args.fragmentation)
     if (args.tcp or args.udp) and not shutil.which('iperf3'):
         raise ValueError('Throughput testing requires iperf3; install it from normal repositories first')
     for interface, identity in zip(args.interfaces, identities):
@@ -214,6 +216,9 @@ def main():
               '1472-byte datagrams, fragmentation prohibited.')
     if args.tcp:
         print(f'TCP plan: one stream, {args.seconds} seconds each direction, lab-only listeners.')
+    if args.fragmentation:
+        print('Fragmentation plan: five messages per size/direction at 4442, 4443, 8192, '
+              '32768 and 65507 bytes; UDP port 18001, automatic IP fragmentation, integrity checks.')
     if not args.execute:
         print('Read-only preflight complete. No network configuration changed.')
         return
@@ -231,6 +236,15 @@ def main():
         print(f'{protocol.upper()} JSON results: {directory}', flush=True)
         def exercise(namespaces, names):
             iperf_exercise(namespaces, names, args.seconds, identities, directory, run, protocol=protocol)
+
+    if args.fragmentation:
+        from fragmentation_probe import exercise as fragmentation_exercise
+        protocol = 'fragmentation'
+        directory = Path(__file__).resolve().parents[1] / 'build-results' / ('fragmentation-' + uuid.uuid4().hex[:12])
+        directory.mkdir(parents=True, mode=0o755)
+        print(f'Fragmentation JSON results: {directory}', flush=True)
+        def exercise(namespaces, names):
+            fragmentation_exercise(namespaces, names, identities, directory, run)
 
     # Convert SIGTERM into a Python exception so the cleanup finally runs.
     # Ctrl-C already raises KeyboardInterrupt. SIGKILL/crashes cannot be handled.
