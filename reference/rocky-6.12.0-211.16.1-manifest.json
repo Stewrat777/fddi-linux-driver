@@ -1,0 +1,20 @@
+{
+  "distribution": "Rocky Linux 10.2",
+  "kernel_release": "6.12.0-211.16.1.el10_2.0.1.x86_64",
+  "source_rpm": "kernel-6.12.0-211.16.1.el10_2.0.1.src.rpm",
+  "url": "https://dl.rockylinux.org/pub/rocky/10.2/BaseOS/source/tree/Packages/k/kernel-6.12.0-211.16.1.el10_2.0.1.src.rpm",
+  "sha256": "de3da4a090c7d02a67b539724211b43a69b48fcb551a77d5fb299847268cb54d",
+  "rpm_signature_check": "rpmkeys --checksig: digests signatures OK",
+  "preparation": "Selected files taken from linux-6.12.0-211.16.1.el10_2.tar.xz inside SRPM. Spec optional patch-6.12-redhat.patch and linux-kernel-test.patch are empty; debranding patch touches only kernel/rh_messages.h. Backports are already in this source tarball.",
+  "selected_source_sha256": {
+    "Documentation/core-api/dma-api-howto.rst": "abe4374de5908e154080ee6452667af79605c8bd21bf22cbbfb9c632f067e7c0",
+    "Documentation/networking/driver.rst": "7f65690e1c6a3178503e808241316f5de97cc3b650d0a8e35dae0410390162bb",
+    "drivers/pci/probe.c": "ae26cfce6115f801e847ab634ecbc2feb8179403278da3545b5745eb7394de38",
+    "drivers/net/fddi/defxx.c": "3b6cf35c68a806b2f373b19719430627c31a2e7eb5b25d20e22abd2afd6db4ee",
+    "include/linux/skbuff.h": "93b3257a82ab23a4269fe4e5c1f80a34f2056d9557d912f603125c8e51c772ef",
+    "net/core/skbuff.c": "f548fbf0b8240623cd4337abfc908f20aace3e86c37512d80c6beede4305e685",
+    "net/ipv4/arp.c": "983d217a2f6bd53f9de0f10a132a9c5015f3834ba82acffe397921259d7e32f9",
+    "net/ipv6/addrconf.c": "e49684b7a2a771d46c4b607c96b20db9ccd53f9559c29672f31ca902803511d7",
+    "net/ipv6/ndisc.c": "8985a7c6861c54ea22fe07bc928808d852a786edc3a7c7706d8578db82ba7d8e"
+  }
+}

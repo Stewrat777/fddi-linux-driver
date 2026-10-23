@@ -1,81 +1,101 @@
 # Continue development on the Linux lab
 
-## Intended environment
+## Current environment
 
-The user is preparing **two dedicated Linux hosts**, each with one PCI slot
-and one DEC/Compaq DEFPA FDDI card. The hosts also have an Ethernet connection.
-Use Ethernet for management/SSH and fiber between the DEFPA cards for test
-traffic. GBR equipment is explicitly excluded.
+The current plan supersedes older two-host lab notes: **one Dell Pro Max Tower
+T2 FCT2250 running Rocky Linux 10, with two DEC/Compaq DEFPA PCI cards**, each
+using its own PCIe-to-PCI adapter. Put the two FDDI interfaces in separate
+network namespaces so test packets cross physical fiber. Keep Ethernet in
+the initial namespace for management. All GBR equipment and production
+networks are off-limits.
 
-Start with RHEL 9 on both hosts, preferably the same exact kernel release.
-RHEL 10 is the next compatibility target. Install Codex on host A; host B does
-not need its own Codex installation if the user provides SSH access or runs
-the peer commands manually. Do not assume that SSH access or root privileges
-have already been configured.
+Cards have marking 9002454-00 and four fiber sockets total. DAS, possibly
+3X-DEFPA-DC, is suspected; exact model is unconfirmed. Adapters are sold as
+LTD18, PCB PCE1PCI-A03, advertised as ASMedia ASM1083. Verify actual bridge
+identity, voltage-jumper requirements and power capacity before use. Both
+bridges and cards enumerate as of 2026-10-22; the bridge PCI ID identifies the
+ASM1083/1085 family, not the precise chip variant. External
+power requirements remain unknown; do not assume the cards need none.
 
-Codex CLI supports working with local files and tools on Linux. Follow the
-[official CLI setup](https://developers.openai.com/codex/cli), authenticate to
-GitHub for this private repository, clone it and run `codex` from its root:
+Final deployment uses separate offline RHEL machines. Qualify each exact
+kernel and hardware independently; Rocky lab success does not establish
+their compatibility.
 
-```sh
-git clone https://github.com/Stewrat777/fddi-linux-driver.git
-cd fddi-linux-driver
-codex
-```
+## Implementation and evidence
 
-Use the handoff prompt below to supply project context in the new session;
-do not assume it already has the conversation from the Windows workstation.
+Linux v6.12 DEFPA source and FDDI helpers are vendored with hashes and original
+GPL notices. The wrapper builds `defpa_external` with private helper symbols
+and an ARP transmit adjustment for `CONFIG_FDDI=n`. Read SOURCE_AUDIT.md before
+changing that path. Exact Rocky ARP source comparison is complete; final
+RHEL comparison remains pending. A generated-source safety patch and the TX
+replacement are described in SOURCE_AUDIT.md and patches/README.md.
 
-## Current implementation and results
+Read VALIDATION.md for the exact record. On 2026-10-22 the user enrolled the
+lab signing certificate and loaded module 0.1.1 with Secure Boot enabled.
+The default scalable-mode boot failed first-open DMA through the ASMedia
+bridge. During an approved temporary intel_iommu=sm_off boot, both interfaces
+opened but pings initially failed with top-to-top/bottom-to-bottom cabling.
+After changing to A-to-B/B-to-A, the user reported the bidirectional smoke
+test passed. Both cards show 22 RX and 22 completed TX packets with zero
+RX/TX errors; fddi0 accumulated one additional TX drop beyond the prior 30.
+Cleanup is verified: both interfaces DOWN/unaddressed, no named namespaces,
+Ethernet connected. See IOMMU_DIAGNOSTIC.md for the identity-domain caveat.
+On 2026-10-23 --full-mtu passed all six probe groups: 30/30 replies,
+including 4470-byte IPv4 in both directions, with no new FDDI errors/drops.
+One correctable PCIe RxErr is recorded on the second adapter's root port;
+monitor fresh AER deltas during load testing. Cleanup is again verified.
+Bounded TCP tests on 2026-10-23 received 96.97/96.99 Mbps for 30 seconds
+each direction, zero retransmissions and no new FDDI errors/drops. However,
+the second adapter's upstream root port RxErr counter increased by 15 (1 to
+16). Investigate that PCIe path before longer stress tests. Cleanup passed. A second run again received about 97 Mbps with no TCP
+retransmits/FDDI errors, but added 2 more correctable RxErr events (16 to 18);
+the hardware-path issue persists. See VALIDATION.md for exact JSON evidence. UDP tests at 10/50/90 Mbps for 15 seconds each direction completed with
+zero reported loss across 382123 datagrams, jitter about 0.023–0.197 ms and
+no added FDDI errors/drops. Six new correctable PCIe events occurred during
+the 90 Mbps phases, including one combined BadTLP/RxErr report. Cleanup
+passed. See VALIDATION.md for measurements and the unresolved PCIe caveat. IPv6,
+sustained traffic qualification,
+recovery, repeated teardown and offline RHEL qualification remain open. No permanent workaround is installed.
 
-- Upstream Linux v6.12 DEFPA driver and FDDI helpers are vendored unchanged
-  with hashes and GPL license notices.
-- A wrapper builds them as `defpa_external`, with private FDDI helper symbols.
-- An outgoing ARP correction handles a `CONFIG_FDDI=n` behavior found in the
-  upstream 5.14 and 6.12 network stack. Read `docs/SOURCE_AUDIT.md` before
-  changing this code. Exact RHEL source comparison remains pending.
-- Ten mocked test-harness tests and portable C ARP tests passed on Windows.
-- The kernel module has **not** compiled or loaded yet. Docker Desktop failed
-  to start on Windows, so no container-build results exist.
-- The optional DKMS and container recipes are unvalidated.
-- The existing namespace smoke harness handles two cards in one host, which
-  is no longer the user's planned setup. Retain it as an alternative and add
-  a two-host procedure/mode when host identities are known.
+## Next steps
 
-## First work on Linux
-
-1. Read `AGENTS.md` and the documents it names.
-2. Run `bash tools/collect-host.sh` on both machines and save separate local
-   reports. Also inspect routes and interfaces to identify Ethernet management
-   and a nonoverlapping subnet for the physical FDDI link. Do not change them
-   during inventory. Confirm the cards enumerate as PCI `1011:000f`.
-3. Install matching development dependencies and run `make test`, then
-   `make W=1` against host A's exact `kernel-devel` tree. Resolve compiler/API
-   and module-symbol errors. Repeat for host B's kernel if it differs.
-4. Compare the relevant ARP behavior against the actual RHEL source and review
-   DMA/teardown paths before first insertion. Determine module-signing needs
-   from Secure Boot status.
-5. Load and test on the dedicated hosts once the build and review gates pass.
-   Maintain Ethernet management and console recovery access.
-6. Implement or document one FDDI endpoint per host with complementary IP
-   addresses, no test default route, and no bridge or forwarding into any
-   other network. Namespaces per host are optional; if used, keep Ethernet
-   management outside them. Use modern `ip neigh` rather than legacy ARP ioctls.
-7. Verify route selection, interface-bound ping, ARP, captures/counters,
-   bidirectional traffic and disconnect recovery. A fiber disconnect must
-   interrupt the FDDI test while Ethernet management still works. Do not
-   disable the system firewall globally to get throughput tests working.
-8. Document exact build and test results; later repeat on RHEL 10.
+1. Read AGENTS.md, README.md, VALIDATION.md and docs/SOURCE_AUDIT.md. Inspect
+   the real checkout and host state before relying on old notes.
+2. Run `bash tools/collect-host.sh` and retain the report locally. Confirm two
+   PCI functions with ID `1011:000f`, actual bridge identity, and card power
+   requirements. Preserve Ethernet management and console recovery access.
+3. Install development tools and exact running-kernel `kernel-devel` from
+   normal repositories. Do not replace the distribution kernel. Run
+   `make test` and `make W=1 KCFLAGS=-Werror`; inspect `modinfo` and symbols. Record exact
+   versions and diagnostics. Preserve vendor hashes using verify_vendor.py.
+4. Review the recorded Rocky source audit, remaining hardware DMA/teardown
+   gates and signing requirements before
+   proposing insertion. Ask before module load/unload, reboot, Secure Boot
+   changes or any network reconfiguration. Do not commit/push unless asked.
+5. Once explicitly approved and hardware is ready, load on the isolated lab
+   only. The module can bind every matching unbound card. Confirm both lab
+   devices and check kernel logs before any traffic.
+6. Use `tools/lab-smoke.py` for the two interfaces on this PC. Read-only
+   preflight is the default. Start with DOWN, unaddressed interfaces managed
+   only by this test. Review NetworkManager ownership before executing;
+   changing it also requires approval. Never substitute Ethernet for a card.
+7. The harness creates two temporary namespaces with 192.0.2.1/30 and
+   192.0.2.2/30, bounded bidirectional IPv4 pings and cleanup. It creates no
+   default routes, bridges or forwarding. Confirm the test subnet is suitable
+   and inspect route selection, ARP, received captures and interface counters.
+   Do not disable the firewall globally to make a test pass.
+8. Follow README.md qualification gates for MTU, sustained traffic, fiber
+   disconnect/reconnect, teardown and later exact offline RHEL builds. Real
+   repeated namespace lifecycle, cleanup and management continuity need further qualification.
 
 ## Handoff prompt
 
-> Continue the external DEFPA FDDI driver project in this repository. Read
-> AGENTS.md, README.md, VALIDATION.md, docs/SOURCE_AUDIT.md and
-> docs/LINUX_HANDOFF.md. We now have two Linux lab hosts with one DEFPA card
-> each, connected by fiber and separately by Ethernet for management. All GBR
-> equipment is off-limits. Start with read-only host inventory and compile
-> against the exact RHEL kernel headers. Fix the port, update the test tooling
-> for two hosts, and preserve management networking. The module has not yet
-> been compiled or hardware-tested; do not treat the existing portable C and
-> mocked Python tests as proof that it works. Ask for the peer's management
-> hostname/access details when needed; do not assume remote access exists.
+> Continue this experimental DEFPA driver in the actual local checkout. Read
+> the five required project documents. The current lab is one Rocky Linux 10
+> PC with two cards on separate PCIe-to-PCI adapters and separate FDDI network
+> namespaces. Preserve Ethernet management. All GBR/production equipment is
+> off-limits. Confirm power, jumpers, card model and actual bridge identity;
+> these remain unverified. Start with exact-kernel builds and non-hardware
+> tests. Ask before module operations, reboot, Secure Boot or network changes.
+> Do not commit or push unless requested. Final separate offline RHEL machines
+> need independent exact-kernel and hardware qualification.

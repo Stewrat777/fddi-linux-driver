@@ -1,0 +1,12 @@
+{
+  "source": "Same exact Rocky SRPM recorded in rocky-6.12.0-211.16.1-manifest.json",
+  "selected_source_sha256": {
+    "drivers/pci/quirks.c": "101f48453885fc9f112448411aafeeb8f7aa6714ed16b63419864c1c4339249a",
+    "drivers/pci/search.c": "b8810d5293b134e21708a8b5a8d20f3c49709825cd841a0ef6f11fecaa42fb40",
+    "drivers/iommu/intel/iommu.c": "b8655e328c602bfd94e491fbe491e533c9500746873c8170cce2ce8f88812a24",
+    "drivers/iommu/intel/pasid.c": "434642241c14a83f0ecfb41d061cd7fe633a2faea89f7baa91e3c442d752ae77",
+    "drivers/iommu/intel/dmar.c": "523f1585ad96b5bdcbc4e2330a43dde9c3cb5c48160aed7603a26962030c6e7f",
+    "Documentation/admin-guide/kernel-parameters.txt": "d6c8284c3a31613d627a61e460725198b5f2ba25bb887e8a0380eaf0d549394f",
+    "drivers/iommu/iommu.c": "d32222ed2bcffdd5ac18cf1a9672bcd5942f75ddb004e83168cd07f6f8598d52"
+  }
+}
